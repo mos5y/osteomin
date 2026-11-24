@@ -1,0 +1,61 @@
+# data
+
+input_images/
+endpointaad/ars/
+endpointaad/brightfield/
+extra/
+confocal/
+overlays/
+overlays_analyzed/
+qc/
+qc_images/
+mono_channels/
+out/
+collagen_ha/
+day_hor/
+grids/
+spatial_cells/
+sanity_check1/
+overlay_output/
+nonspatialmodel/
+
+endpointaad/overlay_output/
+
+
+# venv & python cache
+venv/
+.env/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ipynb_checkpoints/
+s
+# OS cruft
+.DS_Store
+Thumbs.db
+
+# build / dist
+build/
+dist/
+*.egg-info/
+
+# model outputs
+snapshots/
+panels_pub/
+plots_png/
+summary.png
+results.parquet
+results.csv
+
+# logs
+*.log
+
+# editors
+.vscode/
+.idea/
+endpointanalysis/
+sanity_check2.zip
+sanity/nonspatialmodel/ablation_out/
