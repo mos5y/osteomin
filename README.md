@@ -21,12 +21,36 @@ The model is intended for comparative in silico experiments under controlled pro
 ## Replaceable material-property interface
 
 `src/material.py` defines the boundary between experimental GelMA conditions and
-the simulator. A property model receives `GelMACondition` and returns
-`MaterialProperties`; `OsteoModel` uses the returned commitment hazard multiplier
-before constructing the ABM and records both the condition and prediction in
-`run.json`. The bundled `GelMAPropertyModel` is a transparent baseline for
-integration testing, not a validated literature fit. Replace it through the
-`MaterialPropertyModel` protocol when a fitted model is available.
+the material-property model. A property model receives `GelMACondition` and
+returns `MaterialProperties`, such as effective modulus in kPa.
+`src/cell_response.py` independently defines the boundary between those
+properties and cell behavior. A cell-response model receives
+`MaterialProperties` and returns a response such as the commitment hazard
+multiplier. `OsteoModel` applies that response to the ABM before construction
+and records both models in `run.json`.
+
+The bundled `GelMAPropertyModel` and `StiffnessCellResponseModel` are transparent
+baselines for integration testing, not validated literature fits. Replace either
+model through its protocol without changing the other model or the ABM.
+
+For the first real-data model, prepare a curated CSV following
+`data/README.md`, then select one compatible measurement family:
+
+```bash
+python main.py \
+  --material-dataset data/processed/gelma_properties.csv \
+  --material-measurement-method indentation \
+  --material-property-type Youngs_modulus \
+  --material-measurement-state hydrated \
+  --gelma-concentration 10 \
+  --gelma-dom 50 \
+  --gelma-exposure-time 60
+```
+
+`DataBackedGelMAPropertyModel` fits only the selected rows and stores the
+training-row count and source identifiers in the fitted model metadata. Values
+from compression, rheology, dry samples, or other target properties are not
+automatically mixed into the indentation model.
 
 The CLI enables this coupling when all three material inputs are supplied:
 

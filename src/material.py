@@ -41,14 +41,11 @@ class MaterialProperties:
     """Model output used by the simulator boundary."""
 
     effective_modulus_kpa: float
-    commitment_hazard_multiplier: float = 1.0
     model_name: str = "unknown"
 
     def __post_init__(self) -> None:
         if self.effective_modulus_kpa < 0.0:
             raise ValueError("effective_modulus_kpa must be non-negative")
-        if self.commitment_hazard_multiplier < 0.0:
-            raise ValueError("commitment_hazard_multiplier must be non-negative")
 
 
 class MaterialPropertyModel(Protocol):
@@ -72,7 +69,6 @@ class GelMAPropertyModel:
     concentration_exponent: float = 2.0
     degree_exponent: float = 1.0
     exposure_saturation_seconds: float = 60.0
-    modulus_to_commitment_slope: float = 0.5
     name: str = "gelma-baseline-v1"
 
     def predict(self, condition: GelMACondition) -> MaterialProperties:
@@ -87,12 +83,8 @@ class GelMAPropertyModel:
             * degree_factor**self.degree_exponent
             * exposure_factor
         )
-        multiplier = 1.0 + self.modulus_to_commitment_slope * (
-            modulus / self.reference_modulus_kpa - 1.0
-        )
         return MaterialProperties(
             effective_modulus_kpa=max(0.0, modulus),
-            commitment_hazard_multiplier=max(0.0, multiplier),
             model_name=self.name,
         )
 

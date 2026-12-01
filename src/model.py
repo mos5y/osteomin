@@ -13,6 +13,7 @@ import pandas as pd
 
 from .abm_manager import ABMManager
 from .config import ABMConfig, FieldConfig
+from .cell_response import CellResponseModel, cell_response_metadata
 from .material import (
     GelMACondition,
     MaterialPropertyModel,
@@ -55,6 +56,7 @@ class OsteoModel:
         runtime_every_days: int = 1,
         material_condition: GelMACondition | None = None,
         material_model: MaterialPropertyModel | None = None,
+        cell_response_model: CellResponseModel | None = None,
     ):
         self.outdir = Path(outdir)
         self.outdir.mkdir(parents=True, exist_ok=True)
@@ -76,14 +78,21 @@ class OsteoModel:
         self.material_condition = material_condition
         self.material_model = material_model
         self.material_properties = None
+        self.cell_response_model = cell_response_model
+        self.cell_response = None
         effective_abm_cfg = abm_cfg
         if material_model is not None and material_condition is not None:
             self.material_properties = material_model.predict(material_condition)
+            if cell_response_model is None:
+                raise ValueError(
+                    "cell_response_model is required when material_model is provided"
+                )
+            self.cell_response = cell_response_model.predict(self.material_properties)
             effective_abm_cfg = replace(
                 abm_cfg,
                 commit_k_hourly=(
                     abm_cfg.commit_k_hourly
-                    * self.material_properties.commitment_hazard_multiplier
+                    * self.cell_response.commitment_hazard_multiplier
                 ),
             )
         self.abm = ABMManager(
@@ -173,6 +182,9 @@ class OsteoModel:
             "field_cfg": __import__("dataclasses").asdict(field_cfg),
             "material": material_metadata(
                 material_condition, self.material_properties, material_model
+            ),
+            "cell_response": cell_response_metadata(
+                self.cell_response, cell_response_model
             ),
             "drug_response": drug_response_summary(field_cfg),
             "spatial_every_hours": self.spatial_every,

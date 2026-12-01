@@ -100,7 +100,9 @@ import numpy as np
 
 from src.model import OsteoModel
 from src.config import FieldConfig, ABMConfig, HA_INITIAL_BASELINE
+from src.cell_response import StiffnessCellResponseModel
 from src.material import GelMACondition, GelMAPropertyModel
+from src.material_dataset import DataBackedGelMAPropertyModel
 from src.time_utils import HOURS_PER_DAY
 from src.viz import plot_summary, export_overlay_collagen_ha, export_alp_field_snapshot
 
@@ -667,6 +669,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--gelma-light-intensity", type=float, default=5.0)
     p.add_argument("--gelma-wavelength", type=float, default=365.0)
     p.add_argument("--gelma-photoinitiator", type=float, default=0.1)
+    p.add_argument(
+        "--material-dataset",
+        type=str,
+        default=None,
+        help="curated GelMA property CSV used to fit the material model",
+    )
+    p.add_argument("--material-measurement-method", default="indentation")
+    p.add_argument("--material-property-type", default="Youngs_modulus")
+    p.add_argument("--material-measurement-state", default="hydrated")
 
     p.add_argument(
         "--apoptosis", dest="apoptosis", action="store_true", help="enable apoptosis"
@@ -957,6 +968,12 @@ def main() -> None:
         )
     material_condition = None
     material_model = None
+    cell_response_model = None
+    if args.material_dataset is not None and not all(value is not None for value in material_values):
+        raise SystemExit(
+            "--material-dataset requires --gelma-concentration, --gelma-dom, "
+            "and --gelma-exposure-time"
+        )
     if all(value is not None for value in material_values):
         material_condition = GelMACondition(
             gelma_concentration_wv_percent=args.gelma_concentration,
@@ -966,7 +983,16 @@ def main() -> None:
             wavelength_nm=args.gelma_wavelength,
             photoinitiator_concentration_wv_percent=args.gelma_photoinitiator,
         )
-        material_model = GelMAPropertyModel()
+        if args.material_dataset is None:
+            material_model = GelMAPropertyModel()
+        else:
+            material_model = DataBackedGelMAPropertyModel.fit_from_csv(
+                args.material_dataset,
+                measurement_method=args.material_measurement_method,
+                property_type=args.material_property_type,
+                measurement_state=args.material_measurement_state,
+            )
+        cell_response_model = StiffnessCellResponseModel()
     if not (0.0 <= float(args.dex_conc) <= 100.0):
         raise SystemExit(
             f"Dex concentration {args.dex_conc:g} nM is outside the supported non-toxic range of 0 to 100 nM"
@@ -1081,6 +1107,7 @@ def main() -> None:
             runtime_every_days=args.runtime_every,
             material_condition=material_condition,
             material_model=material_model,
+            cell_response_model=cell_response_model,
         )
 
         if args.seed_coords is not None:
