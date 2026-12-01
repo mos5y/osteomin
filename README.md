@@ -62,13 +62,13 @@ python main.py --gelma-concentration 10 --gelma-dom 50 --gelma-exposure-time 60
 
 ```text
 .
-笏懌楳笏 main.py
-笏懌楳笏 src/
-笏懌楳笏 endpointaad/
-笏懌楳笏 parameterfit/
-笏懌楳笏 sanity/
-笏懌楳笏 result_report.md
-笏披楳笏 README.md
+main.py
+src/
+ndpointaad/
+parameterfit/
+sanity/
+result_report.md
+README.md
 ```
 
 ### Folder guide
