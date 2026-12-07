@@ -99,4 +99,3 @@ def material_metadata(
         "properties": asdict(properties) if properties is not None else None,
         "model": getattr(model, "name", None) if model is not None else None,
     }
-

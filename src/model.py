@@ -600,4 +600,3 @@ class OsteoModel:
         df = pd.DataFrame(self._cell_history)
         save_cell_history_excel(df, out)
         return out
-

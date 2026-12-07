@@ -66,4 +66,3 @@ def cell_response_metadata(
         "response": asdict(response) if response is not None else None,
         "model": getattr(model, "name", None) if model is not None else None,
     }
-

@@ -19,4 +19,3 @@ property_value_kpa,property_sd_kpa,n,temperature_c,notes
 The initial model target is hydrated `Youngs_modulus` measured by
 `indentation`. Other measurement methods or targets must be filtered into a
 separate model rather than mixed automatically.
-

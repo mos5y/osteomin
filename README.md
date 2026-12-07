@@ -52,6 +52,40 @@ training-row count and source identifiers in the fitted model metadata. Values
 from compression, rheology, dry samples, or other target properties are not
 automatically mixed into the indentation model.
 
+## ExperimentEvaluator
+
+`src/experiment_evaluator.py` provides the optimizer-facing bridge. It runs one
+GelMA condition through the material model, cell-response model, and OsteoMin.
+`evaluate` is available for a single seed, while `evaluate_many` is the default
+for optimization and aggregates final metrics across five independent seeds.
+The default objective is mean final `ha_total` and is suitable for Optuna
+maximization:
+
+```python
+import optuna
+
+from src.experiment_evaluator import ExperimentEvaluator
+
+evaluator = ExperimentEvaluator(
+    total_hours=672,
+    initial_cells=72,
+    evaluation_seeds=(101, 102, 103, 104, 105),
+    validation_seeds=(201, 202, 203, 204, 205),
+)
+study = optuna.create_study(direction="maximize")
+study.optimize(evaluator.objective, n_trials=20)
+
+best_condition = evaluator.condition_from_trial(study.best_trial)
+validation = evaluator.validate(best_condition)
+print(validation.mean_metrics, validation.std_metrics)
+```
+
+Each seed run is written below `optimizer_runs/`, and each trial also receives
+an `aggregate.json` containing the seeds, mean, standard deviation, and
+per-seed metrics. The selected condition should be passed to `validate` with
+held-out seeds before reporting final results. Material and cell-response model
+metadata remain in each generated `run.json`.
+
 The CLI enables this coupling when all three material inputs are supplied:
 
 ```bash
@@ -62,13 +96,13 @@ python main.py --gelma-concentration 10 --gelma-dom 50 --gelma-exposure-time 60
 
 ```text
 .
-main.py
-src/
-ndpointaad/
-parameterfit/
-sanity/
-result_report.md
-README.md
+├── main.py
+├── src/
+├── endpointaad/
+├── parameterfit/
+├── sanity/
+├── result_report.md
+└── README.md
 ```
 
 ### Folder guide
@@ -190,4 +224,3 @@ https://www.biorxiv.org/content/10.64898/2026.04.23.720356v1
 
 # Experimental Data:
 https://doi.org/10.18710/FWDTNY
-

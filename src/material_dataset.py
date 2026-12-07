@@ -177,4 +177,3 @@ class DataBackedGelMAPropertyModel:
             effective_modulus_kpa=max(0.0, value),
             model_name=self.name,
         )
-

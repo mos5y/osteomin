@@ -226,7 +226,7 @@ def parse_args() -> argparse.Namespace:
         "--grid-spacing",
         type=int,
         default=3,
-        help="grid spacing (n) for grid seeding; one candidate site per nﾃ溶 block",
+        help="grid spacing (n) for grid seeding; one candidate site per n×n block",
     )
     p.add_argument(
         "--seed-coords",
@@ -614,13 +614,13 @@ def parse_args() -> argparse.Namespace:
         "--osteogenic-commitment",
         dest="commitment",
         action="store_true",
-        help="enable preOB 竊・OB differentiation",
+        help="enable preOB → OB differentiation",
     )
     p.add_argument(
         "--no-osteogenic-commitment",
         dest="commitment",
         action="store_false",
-        help="disable preOB 竊・OB differentiation",
+        help="disable preOB → OB differentiation",
     )
     p.set_defaults(commitment=True)
 
@@ -730,7 +730,7 @@ def parse_args() -> argparse.Namespace:
         "--secretion",
         dest="secretion",
         action="store_true",
-        help="enable secretion (OB 竊・collagen/ALP)",
+        help="enable secretion (OB → collagen/ALP)",
     )
     p.add_argument(
         "--no-secretion",
@@ -1229,4 +1229,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
