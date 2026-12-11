@@ -25,7 +25,7 @@ the material-property model. A property model receives `GelMACondition` and
 returns `MaterialProperties`, such as effective modulus in kPa.
 `src/cell_response.py` independently defines the boundary between those
 properties and cell behavior. A cell-response model receives
-`MaterialProperties` and returns a response such as the commitment hazard
+`MaterialProperties` and returns a response such as the commitment rate
 multiplier. `OsteoModel` applies that response to the ABM before construction
 and records both models in `run.json`.
 

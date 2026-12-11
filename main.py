@@ -1192,6 +1192,7 @@ def main() -> None:
             idx = model.rng.choice(len(sites), size=n, replace=False)
             coords = [sites[i] for i in idx]
             model.abm.seed_from_coords(coords, day0=0)
+        model.update_initial_cell_count()
         df = model.run()
 
         df["dead_total_today"] = df["dead_preob_today"] + df["dead_ob_today"]

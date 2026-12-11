@@ -68,17 +68,13 @@ REQUIRED_MATERIAL_DATASET_COLUMNS = (
 
 # Reference scales used to normalize input features.
 FEATURE_SCALES = np.array(
-    [10.0, 50.0, 60.0, 5.0, 365.0, 0.1],
+    [10.0, 50.0],
     dtype=float,
 )
 
 FEATURE_NAMES = (
     "GelMA concentration (w/v%)",
     "Degree of methacrylation (%)",
-    "UV exposure time (s)",
-    "Light intensity (mW/cm2)",
-    "Wavelength (nm)",
-    "Photoinitiator concentration (w/v%)",
 )
 
 
@@ -90,7 +86,7 @@ class MaterialTrainingRow:
 
     # Original measurement reported by the source.
     # Its unit is not assumed to be kPa.
-    property_value: float
+    property_value: float | None
 
     # Manually calculated / converted Young's modulus.
     # This is always the training target in kPa.
@@ -108,13 +104,13 @@ def _float(
     column: str,
     *,
     required: bool = True,
-) -> float:
+) -> float | None:
     value = row.get(column, "").strip()
 
     if not value:
         if required:
             raise ValueError(f"missing required value '{column}'")
-        return float("nan")
+        return None
 
     try:
         result = float(value)
@@ -124,6 +120,8 @@ def _float(
         ) from exc
 
     if not np.isfinite(result):
+        if not required:
+            return None
         raise ValueError(
             f"non-finite numeric value for '{column}': {value!r}"
         )
@@ -198,7 +196,7 @@ def load_material_rows(
                 )
 
                 original_value = _float(
-                    raw, "property_value"
+                    raw, "property_value", required=False
                 )
 
                 youngs_modulus = _float(
@@ -213,7 +211,7 @@ def load_material_rows(
                 )
                 continue
 
-            if original_value != youngs_modulus:
+            if original_value is not None and original_value != youngs_modulus:
                 logger.info(
                     "line %s: using converted youngs_modulus_kpa=%s instead of "
                     "property_value=%s (property_type=%s, source_id=%s)",
@@ -266,10 +264,6 @@ def _features(
             [
                 condition.gelma_concentration_wv_percent,
                 condition.degree_of_methacrylation_percent,
-                condition.exposure_time_seconds,
-                condition.light_intensity_mw_per_cm2,
-                condition.wavelength_nm,
-                condition.photoinitiator_concentration_wv_percent,
             ]
             for condition in conditions
         ],
@@ -316,6 +310,12 @@ class DataBackedGelMAPropertyModel(MaterialPropertyModel):
             target,
             rcond=None,
         )
+
+        if rank < design.shape[1]:
+            raise ValueError(
+                "Rank-deficient material dataset: "
+                f"rank={rank}, required={design.shape[1]}"
+            )
 
         model = cls(
             intercept=float(parameters[0]),

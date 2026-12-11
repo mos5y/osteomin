@@ -147,7 +147,7 @@ class ExperimentEvaluator:
         response = self.cell_response_model.predict(properties)
         metadata = {
             "effective_modulus_kpa": properties.effective_modulus_kpa,
-            "commitment_hazard_multiplier": response.commitment_hazard_multiplier,
+            "commitment_rate_multiplier": response.commitment_rate_multiplier,
             "material_model_name": properties.model_name,
             "cell_response_model_name": response.model_name,
             "material_warnings": list(properties.warnings),

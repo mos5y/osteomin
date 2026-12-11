@@ -18,12 +18,12 @@ __all__ = [
 class CellResponse:
     """Cell-level response values consumed by the ABM adapter."""
 
-    commitment_hazard_multiplier: float = 1.0
+    commitment_rate_multiplier: float = 1.0
     model_name: str = "unknown"
 
     def __post_init__(self) -> None:
-        if self.commitment_hazard_multiplier < 0.0:
-            raise ValueError("commitment_hazard_multiplier must be non-negative")
+        if self.commitment_rate_multiplier < 0.0:
+            raise ValueError("commitment_rate_multiplier must be non-negative")
 
 
 class CellResponseModel(Protocol):
@@ -54,14 +54,14 @@ class StiffnessCellResponseModel:
             properties.effective_modulus_kpa / self.reference_modulus_kpa - 1.0
         )
         return CellResponse(
-            commitment_hazard_multiplier=max(0.0, multiplier),
+            commitment_rate_multiplier=max(0.0, multiplier),
             model_name=self.name,
         )
 
 
 @dataclass(frozen=True, slots=True)
 class HillStiffnessCellResponseModel:
-    """Hill response linking effective stiffness to commitment hazard."""
+    """Hill response linking effective stiffness to commitment rate."""
 
     reference_modulus_kpa: float = 10.0
     half_max_modulus_kpa: float = 15.0
@@ -84,7 +84,7 @@ class HillStiffnessCellResponseModel:
         )
         multiplier = 0.0 if denominator == 0.0 else (numerator / denominator) / reference_fraction
         return CellResponse(
-            commitment_hazard_multiplier=max(0.0, multiplier),
+            commitment_rate_multiplier=max(0.0, multiplier),
             model_name=self.name,
         )
 

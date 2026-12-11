@@ -30,12 +30,12 @@ class MaterialInterfaceTests(unittest.TestCase):
         response = response_model.predict(properties)
         effective_config = replace(
             ABMConfig(commit_k_hourly=0.1),
-            commit_k_hourly=0.1 * response.commitment_hazard_multiplier,
+            commit_k_hourly=0.1 * response.commitment_rate_multiplier,
         )
 
         self.assertAlmostEqual(
             effective_config.commit_k_hourly,
-            0.1 * response.commitment_hazard_multiplier,
+            0.1 * response.commitment_rate_multiplier,
         )
 
     def test_material_and_response_models_are_independently_replaceable(self):
@@ -52,7 +52,7 @@ class MaterialInterfaceTests(unittest.TestCase):
         response = StiffnessCellResponseModel().predict(properties)
 
         self.assertEqual(properties.model_name, "fixed-material")
-        self.assertGreater(response.commitment_hazard_multiplier, 1.0)
+        self.assertGreater(response.commitment_rate_multiplier, 1.0)
 
     def test_csv_uses_converted_youngs_modulus_across_measurements(self):
         header = (
@@ -62,25 +62,28 @@ class MaterialInterfaceTests(unittest.TestCase):
             "measurement_method,measurement_state,property_type,property_value,"
             "youngs_modulus_kpa,property_sd_kpa,n,temperature_c,notes\n"
         )
-        row = "Miri2018,doi:example,fish,TypeA,300,{concentration},50,60,365,5,LAP,0.1,{method},hydrated,{target},{value},{youngs},1,3,37,\n"
+        row = "Miri2018,doi:example,fish,TypeA,300,{concentration},{dom},60,365,5,LAP,0.1,{method},hydrated,{target},{value},{youngs},1,3,37,\n"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "properties.csv"
             path.write_text(
                 header
-                + row.format(concentration=5, method="indentation", target="Youngs_modulus", value=8, youngs=8)
-                + row.format(concentration=10, method="compression", target="compressive_modulus", value=99, youngs=16)
-                + row.format(concentration=10, method="compression", target="compressive_modulus", value=101, youngs=""),
+                + row.format(concentration=5, dom=50, method="indentation", target="Youngs_modulus", value=8, youngs=8)
+                + row.format(concentration=10, dom=50, method="compression", target="compressive_modulus", value=99, youngs=16)
+                + row.format(concentration=10, dom=75, method="compression", target="compressive_modulus", value=101, youngs=20)
+                + row.format(concentration=10, dom=75, method="compression", target="compressive_modulus", value=102, youngs="")
+                + row.format(concentration=15, dom=75, method="compression", target="compressive_modulus", value="", youngs=22),
                 encoding="utf-8",
             )
             with self.assertLogs("src.material_dataset", level="INFO") as logs:
                 rows = load_material_rows(path)
             fitted = DataBackedGelMAPropertyModel.fit(rows)
 
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 4)
         self.assertEqual(rows[1].property_value, 99)
         self.assertEqual(rows[1].youngs_modulus_kpa, 16)
         self.assertTrue(any("using converted" in message for message in logs.output))
-        self.assertEqual(fitted.training_rows, 2)
+        self.assertIsNone(rows[3].property_value)
+        self.assertEqual(fitted.training_rows, 4)
         self.assertEqual(fitted.source_ids, ("doi:example",))
         self.assertGreater(
             fitted.predict(GelMACondition(10, 50, 60)).effective_modulus_kpa,
@@ -133,8 +136,8 @@ class MaterialInterfaceTests(unittest.TestCase):
         at_reference = model.predict(MaterialProperties(10.0))
         at_high = model.predict(MaterialProperties(30.0))
 
-        self.assertAlmostEqual(at_reference.commitment_hazard_multiplier, 1.0)
-        self.assertGreater(at_high.commitment_hazard_multiplier, at_reference.commitment_hazard_multiplier)
+        self.assertAlmostEqual(at_reference.commitment_rate_multiplier, 1.0)
+        self.assertGreater(at_high.commitment_rate_multiplier, at_reference.commitment_rate_multiplier)
 
 
 if __name__ == "__main__":
