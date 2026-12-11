@@ -690,8 +690,16 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="curated GelMA property CSV used to fit the material model",
     )
-    p.add_argument("--material-measurement-method", default="indentation")
-    p.add_argument("--material-property-type", default="Youngs_modulus")
+    p.add_argument(
+        "--material-measurement-method",
+        default="indentation",
+        help="retained for compatibility; does not filter dataset rows",
+    )
+    p.add_argument(
+        "--material-property-type",
+        default="Youngs_modulus",
+        help="retained for compatibility; does not filter dataset rows",
+    )
     p.add_argument("--material-measurement-state", default="hydrated")
     p.add_argument(
         "--cell-response-model",
@@ -1035,8 +1043,6 @@ def main() -> None:
         else:
             material_model = DataBackedGelMAPropertyModel.fit_from_csv(
                 args.material_dataset,
-                measurement_method=args.material_measurement_method,
-                property_type=args.material_property_type,
                 measurement_state=args.material_measurement_state,
             )
         selected_cell_model = args.cell_response_model or "hill"
