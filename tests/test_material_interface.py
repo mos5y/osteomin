@@ -59,7 +59,7 @@ class MaterialInterfaceTests(unittest.TestCase):
             "dataset_id,source_id,gelatin_source,gelatin_type,bloom,"
             "concentration_wv,dom_percent,uv_time_s,uv_wavelength_nm,"
             "uv_intensity_mw_cm2,photoinitiator,photoinitiator_concentration,"
-            "measurement_method,measurement_state,property_type,property_value_kpa,"
+            "measurement_method,measurement_state,property_type,property_value,"
             "youngs_modulus_kpa,property_sd_kpa,n,temperature_c,notes\n"
         )
         row = "Miri2018,doi:example,fish,TypeA,300,{concentration},50,60,365,5,LAP,0.1,{method},hydrated,{target},{value},{youngs},1,3,37,\n"
@@ -77,7 +77,8 @@ class MaterialInterfaceTests(unittest.TestCase):
             fitted = DataBackedGelMAPropertyModel.fit(rows)
 
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[1].property_value_kpa, 16)
+        self.assertEqual(rows[1].property_value, 99)
+        self.assertEqual(rows[1].youngs_modulus_kpa, 16)
         self.assertTrue(any("using converted" in message for message in logs.output))
         self.assertEqual(fitted.training_rows, 2)
         self.assertEqual(fitted.source_ids, ("doi:example",))
