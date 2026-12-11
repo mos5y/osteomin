@@ -47,15 +47,18 @@ python main.py \
   --gelma-exposure-time 60
 ```
 
-`DataBackedGelMAPropertyModel` fits only the selected rows and stores the
-training-row count and source identifiers in the fitted model metadata. Values
-from compression, rheology, dry samples, or other target properties are not
-automatically mixed into the indentation model.
+`DataBackedGelMAPropertyModel` uses every compatible row in the selected
+measurement state, regardless of measurement method or `property_type`.
+`youngs_modulus_kpa` is the manually prepared training target, while
+`property_value` is retained as source metadata. The fitted model stores the
+training-row count and source identifiers in its metadata.
 
 ## ExperimentEvaluator
 
-`src/experiment_evaluator.py` provides the optimizer-facing bridge. It runs one
-GelMA condition through the material model, cell-response model, and OsteoMin.
+`src/experiment_evaluator.py` provides the optimizer-facing bridge. Its default
+models are `Nichol2010GelMAPropertyModel` and
+`HillStiffnessCellResponseModel`, and it runs one GelMA condition through the
+material model, cell-response model, and OsteoMin.
 `evaluate` is available for a single seed, while `evaluate_many` is the default
 for optimization and aggregates final metrics across five independent seeds.
 The default objective is mean final `ha_total` and is suitable for Optuna
@@ -79,6 +82,12 @@ best_condition = evaluator.condition_from_trial(study.best_trial)
 validation = evaluator.validate(best_condition)
 print(validation.mean_metrics, validation.std_metrics)
 ```
+
+The Nichol2010 model is calibrated for 5--15% GelMA and 53.8--81.4% DoM. It
+uses the Nichol reference exposure conditions (60 s, 6.9 mW/cm2, 0.5% w/v)
+and emits warnings when those conditions differ. Use the explicit `baseline`
+or `dataset` model when those assumptions are not appropriate. The Hill model
+parameters are configurable through `HillStiffnessCellResponseModel`.
 
 Each seed run is written below `optimizer_runs/`, and each trial also receives
 an `aggregate.json` containing the seeds, mean, standard deviation, and
