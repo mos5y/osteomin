@@ -47,10 +47,11 @@ python main.py \
   --gelma-exposure-time 60
 ```
 
-`DataBackedGelMAPropertyModel` fits only the selected rows and stores the
-training-row count and source identifiers in the fitted model metadata. Values
-from compression, rheology, dry samples, or other target properties are not
-automatically mixed into the indentation model.
+`DataBackedGelMAPropertyModel` uses every compatible row in the selected
+measurement state, regardless of measurement method or `property_type`.
+`youngs_modulus_kpa` is the manually prepared training target, while
+`property_value` is retained as source metadata. The fitted model stores the
+training-row count and source identifiers in its metadata.
 
 ## ExperimentEvaluator
 

@@ -19,4 +19,5 @@ property_value,youngs_modulus_kpa,property_sd_kpa,n,temperature_c,notes
 When fitting `Youngs_modulus`, `youngs_modulus_kpa` is the training target and
 `property_value` is retained as the source measurement for comparison.
 Rows with a missing or non-numeric converted value are skipped. The source
-`property_type` is retained as metadata and does not control extraction.
+`property_type` and `measurement_method` are retained as metadata and do not
+control extraction. `measurement_state` remains the only dataset filter.

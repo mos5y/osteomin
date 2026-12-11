@@ -134,14 +134,20 @@ def _float(
 def load_material_rows(
     path: str | Path,
     *,
+    measurement_method: str | None = None,
+    property_type: str | None = None,
     measurement_state: str = "hydrated",
 ) -> list[MaterialTrainingRow]:
     """Load compatible GelMA rows using manually supplied Young's modulus.
 
     Measurement method and original property type do not determine
-    compatibility. A row is accepted when it has a valid Young's modulus
-    in kPa and valid required experimental conditions.
+    compatibility. The optional method and property arguments are retained
+    for CLI/API compatibility and intentionally ignored as filters. A row is
+    accepted when it has a valid Young's modulus in kPa and valid required
+    experimental conditions.
     """
+
+    del measurement_method, property_type
 
     rows: list[MaterialTrainingRow] = []
 

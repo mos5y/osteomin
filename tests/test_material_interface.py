@@ -87,6 +87,31 @@ class MaterialInterfaceTests(unittest.TestCase):
             fitted.predict(GelMACondition(5, 50, 60)).effective_modulus_kpa,
         )
 
+    def test_legacy_measurement_filters_are_accepted_but_ignored(self):
+        header = (
+            "dataset_id,source_id,gelatin_source,gelatin_type,bloom,"
+            "concentration_wv,dom_percent,uv_time_s,uv_wavelength_nm,"
+            "uv_intensity_mw_cm2,photoinitiator,photoinitiator_concentration,"
+            "measurement_method,measurement_state,property_type,property_value,"
+            "youngs_modulus_kpa,property_sd_kpa,n,temperature_c,notes\n"
+        )
+        row = (
+            "Miri2018,doi:example,fish,TypeA,300,5,50,60,365,5,LAP,0.1,"
+            "compression,hydrated,compressive_modulus,99,16,1,3,37,\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "properties.csv"
+            path.write_text(header + row, encoding="utf-8")
+            rows = load_material_rows(
+                path,
+                measurement_method="indentation",
+                property_type="Youngs_modulus",
+            )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].measurement_method, "compression")
+        self.assertEqual(rows[0].property_type, "compressive_modulus")
+
     def test_nichol_model_matches_reference_surface_and_domain(self):
         model = Nichol2010GelMAPropertyModel()
         properties = model.predict(GelMACondition(10.0, 53.8, 60.0, 6.9, 365.0, 0.5))
