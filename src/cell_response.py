@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 from typing import Any, Mapping, Protocol
 
 from .material import MaterialProperties
@@ -9,6 +9,7 @@ __all__ = [
     "CellResponse",
     "CellResponseModel",
     "StiffnessCellResponseModel",
+    "HillStiffnessCellResponseModel",
     "cell_response_metadata",
 ]
 
@@ -58,11 +59,47 @@ class StiffnessCellResponseModel:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class HillStiffnessCellResponseModel:
+    """Hill response linking effective stiffness to commitment hazard."""
+
+    reference_modulus_kpa: float = 10.0
+    half_max_modulus_kpa: float = 15.0
+    hill_coefficient: float = 1.0
+    name: str = "stiffness-commitment-hill-v1"
+
+    def predict(self, properties: MaterialProperties) -> CellResponse:
+        if self.reference_modulus_kpa <= 0.0:
+            raise ValueError("reference_modulus_kpa must be positive")
+        if self.half_max_modulus_kpa <= 0.0:
+            raise ValueError("half_max_modulus_kpa must be positive")
+        if self.hill_coefficient <= 0.0:
+            raise ValueError("hill_coefficient must be positive")
+        modulus = properties.effective_modulus_kpa
+        numerator = modulus**self.hill_coefficient
+        denominator = self.half_max_modulus_kpa**self.hill_coefficient + numerator
+        reference_power = self.reference_modulus_kpa**self.hill_coefficient
+        reference_fraction = reference_power / (
+            self.half_max_modulus_kpa**self.hill_coefficient + reference_power
+        )
+        multiplier = 0.0 if denominator == 0.0 else (numerator / denominator) / reference_fraction
+        return CellResponse(
+            commitment_hazard_multiplier=max(0.0, multiplier),
+            model_name=self.name,
+        )
+
+
 def cell_response_metadata(
     response: CellResponse | None,
     model: CellResponseModel | None,
 ) -> Mapping[str, Any]:
-    return {
+    metadata: dict[str, Any] = {
         "response": asdict(response) if response is not None else None,
         "model": getattr(model, "name", None) if model is not None else None,
     }
+    if model is not None and is_dataclass(model):
+        metadata["model_parameters"] = asdict(model)
+        metadata["model_parameters"].pop("name", None)
+    else:
+        metadata["model_parameters"] = None
+    return metadata

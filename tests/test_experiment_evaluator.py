@@ -39,7 +39,7 @@ class ExperimentEvaluatorTests(unittest.TestCase):
                 output_root=Path(directory),
                 model_factory=FakeModel,
             )
-            condition = GelMACondition(10.0, 50.0, 60.0)
+            condition = GelMACondition(10.0, 53.8, 60.0)
             result = evaluator.evaluate(condition, trial_number=7)
 
         self.assertEqual(result.objective_value, 4.5)
@@ -64,7 +64,7 @@ class ExperimentEvaluatorTests(unittest.TestCase):
                 model_factory=FakeModel,
             )
             result = evaluator.evaluate_many(
-                GelMACondition(10.0, 50.0, 60.0), trial_number=2
+                GelMACondition(10.0, 53.8, 60.0), trial_number=2
             )
 
             self.assertEqual(result.seeds, (11, 12, 13))
@@ -80,7 +80,7 @@ class ExperimentEvaluatorTests(unittest.TestCase):
                 validation_seeds=(101, 102),
                 model_factory=FakeModel,
             )
-            result = evaluator.validate(GelMACondition(10.0, 50.0, 60.0))
+            result = evaluator.validate(GelMACondition(10.0, 53.8, 60.0))
 
             self.assertEqual(result.seeds, (101, 102))
             self.assertTrue(result.output_dir.name.startswith("validation"))

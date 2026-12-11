@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Sequence
@@ -8,6 +9,8 @@ from typing import Iterable, Sequence
 import numpy as np
 
 from .material import GelMACondition, MaterialProperties
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "MATERIAL_DATASET_COLUMNS",
@@ -34,10 +37,15 @@ MATERIAL_DATASET_COLUMNS = (
     "measurement_state",
     "property_type",
     "property_value_kpa",
+    "youngs_modulus_kpa",
     "property_sd_kpa",
     "n",
     "temperature_c",
     "notes",
+)
+
+REQUIRED_MATERIAL_DATASET_COLUMNS = tuple(
+    column for column in MATERIAL_DATASET_COLUMNS if column != "youngs_modulus_kpa"
 )
 
 
@@ -71,24 +79,24 @@ def load_material_rows(
     property_type: str = "Youngs_modulus",
     measurement_state: str = "hydrated",
 ) -> list[MaterialTrainingRow]:
-    """Load only compatible, fully specified rows from a curated CSV."""
+    """Load rows with numeric raw and converted Young's modulus values."""
 
     rows: list[MaterialTrainingRow] = []
     with Path(path).open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
-        missing = [column for column in MATERIAL_DATASET_COLUMNS if column not in (reader.fieldnames or [])]
+        missing = [
+            column
+            for column in REQUIRED_MATERIAL_DATASET_COLUMNS
+            if column not in (reader.fieldnames or [])
+        ]
         if missing:
             raise ValueError(f"missing dataset columns: {', '.join(missing)}")
 
         for line_number, raw in enumerate(reader, start=2):
             method = raw["measurement_method"].strip()
             state = raw["measurement_state"].strip()
-            target = raw["property_type"].strip()
-            if (method, state, target) != (
-                measurement_method,
-                measurement_state,
-                property_type,
-            ):
+            source_property_type = raw["property_type"].strip()
+            if state != measurement_state:
                 continue
             try:
                 condition = GelMACondition(
@@ -101,18 +109,29 @@ def load_material_rows(
                         raw, "photoinitiator_concentration"
                     ),
                 )
-                value = _float(raw, "property_value_kpa")
-            except ValueError as exc:
-                raise ValueError(f"line {line_number}: {exc}") from exc
+                raw_value = _float(raw, "property_value_kpa")
+                value = _float(raw, "youngs_modulus_kpa")
+            except ValueError:
+                continue
+            if raw_value != value:
+                logger.info(
+                    "line %s: using converted youngs_modulus_kpa=%s instead of "
+                    "property_value_kpa=%s (property_type=%s, source_id=%s)",
+                    line_number,
+                    value,
+                    raw_value,
+                    source_property_type,
+                    raw["source_id"].strip(),
+                )
             rows.append(
                 MaterialTrainingRow(
                     condition=condition,
                     property_value_kpa=value,
                     source_id=raw["source_id"].strip(),
                     dataset_id=raw["dataset_id"].strip(),
-                    measurement_method=method,
+                    measurement_method=method or measurement_method,
                     measurement_state=state,
-                    property_type=target,
+                    property_type=source_property_type,
                 )
             )
 

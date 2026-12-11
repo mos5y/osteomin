@@ -8,9 +8,13 @@ from typing import Any, Callable, Mapping, Protocol
 import math
 import pandas as pd
 
-from .cell_response import CellResponseModel, StiffnessCellResponseModel
+from .cell_response import CellResponseModel, HillStiffnessCellResponseModel
 from .config import ABMConfig, FieldConfig
-from .material import GelMACondition, GelMAPropertyModel, MaterialPropertyModel
+from .material import (
+    GelMACondition,
+    MaterialPropertyModel,
+    Nichol2010GelMAPropertyModel,
+)
 
 __all__ = [
     "GelMASearchSpace",
@@ -30,11 +34,11 @@ class TrialLike(Protocol):
 @dataclass(frozen=True, slots=True)
 class GelMASearchSpace:
     concentration_wv_percent: tuple[float, float] = (5.0, 15.0)
-    degree_of_methacrylation_percent: tuple[float, float] = (25.0, 90.0)
-    exposure_time_seconds: tuple[float, float] = (30.0, 240.0)
-    light_intensity_mw_per_cm2: tuple[float, float] = (5.0, 10.0)
+    degree_of_methacrylation_percent: tuple[float, float] = (53.8, 81.4)
+    exposure_time_seconds: tuple[float, float] = (60.0, 60.0)
+    light_intensity_mw_per_cm2: tuple[float, float] = (6.9, 6.9)
     wavelength_nm: tuple[float, float] = (365.0, 365.0)
-    photoinitiator_concentration_wv_percent: tuple[float, float] = (0.05, 0.1)
+    photoinitiator_concentration_wv_percent: tuple[float, float] = (0.5, 0.5)
 
 
 @dataclass(slots=True)
@@ -45,6 +49,7 @@ class ExperimentResult:
     metrics: dict[str, float]
     timeseries: pd.DataFrame
     output_dir: Path
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -78,9 +83,11 @@ class ExperimentEvaluator:
     objective_metric: str = "ha_total"
     abm_config: ABMConfig = field(default_factory=ABMConfig)
     field_config: FieldConfig = field(default_factory=FieldConfig)
-    material_model: MaterialPropertyModel = field(default_factory=GelMAPropertyModel)
+    material_model: MaterialPropertyModel = field(
+        default_factory=Nichol2010GelMAPropertyModel
+    )
     cell_response_model: CellResponseModel = field(
-        default_factory=StiffnessCellResponseModel
+        default_factory=HillStiffnessCellResponseModel
     )
     search_space: GelMASearchSpace = field(default_factory=GelMASearchSpace)
     evaluation_seeds: tuple[int, ...] | None = None
@@ -136,6 +143,15 @@ class ExperimentEvaluator:
                 f"objective metric '{self.objective_metric}' is not present in "
                 f"OsteoMin output columns: {sorted(metrics)}"
             )
+        properties = self.material_model.predict(condition)
+        response = self.cell_response_model.predict(properties)
+        metadata = {
+            "effective_modulus_kpa": properties.effective_modulus_kpa,
+            "commitment_hazard_multiplier": response.commitment_hazard_multiplier,
+            "material_model_name": properties.model_name,
+            "cell_response_model_name": response.model_name,
+            "material_warnings": list(properties.warnings),
+        }
         return ExperimentResult(
             condition=condition,
             seed=run_seed,
@@ -143,6 +159,7 @@ class ExperimentEvaluator:
             metrics=metrics,
             timeseries=timeseries,
             output_dir=output_dir,
+            metadata=metadata,
         )
 
     def evaluate_many(
@@ -338,6 +355,7 @@ class ExperimentEvaluator:
                     "seed": item.seed,
                     "objective_value": item.objective_value,
                     "metrics": item.metrics,
+                    "metadata": item.metadata,
                     "output_dir": str(item.output_dir),
                 }
                 for item in result.results

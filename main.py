@@ -100,8 +100,12 @@ import numpy as np
 
 from src.model import OsteoModel
 from src.config import FieldConfig, ABMConfig, HA_INITIAL_BASELINE
-from src.cell_response import StiffnessCellResponseModel
-from src.material import GelMACondition, GelMAPropertyModel
+from src.cell_response import HillStiffnessCellResponseModel, StiffnessCellResponseModel
+from src.material import (
+    GelMACondition,
+    GelMAPropertyModel,
+    Nichol2010GelMAPropertyModel,
+)
 from src.material_dataset import DataBackedGelMAPropertyModel
 from src.time_utils import HOURS_PER_DAY
 from src.viz import plot_summary, export_overlay_collagen_ha, export_alp_field_snapshot
@@ -666,9 +670,20 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="photo-crosslinking exposure time in seconds",
     )
-    p.add_argument("--gelma-light-intensity", type=float, default=5.0)
+    p.add_argument("--gelma-light-intensity", type=float, default=None)
     p.add_argument("--gelma-wavelength", type=float, default=365.0)
-    p.add_argument("--gelma-photoinitiator", type=float, default=0.1)
+    p.add_argument("--gelma-photoinitiator", type=float, default=None)
+    p.add_argument(
+        "--material-model",
+        choices=("baseline", "nichol2010", "dataset"),
+        default=None,
+        help="material property model; defaults to nichol2010 when GelMA coupling is enabled",
+    )
+    p.add_argument(
+        "--allow-material-extrapolation",
+        action="store_true",
+        help="allow Nichol2010 predictions outside its calibration domain",
+    )
     p.add_argument(
         "--material-dataset",
         type=str,
@@ -678,6 +693,15 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--material-measurement-method", default="indentation")
     p.add_argument("--material-property-type", default="Youngs_modulus")
     p.add_argument("--material-measurement-state", default="hydrated")
+    p.add_argument(
+        "--cell-response-model",
+        choices=("baseline", "hill"),
+        default=None,
+        help="cell-response model; defaults to hill when GelMA coupling is enabled",
+    )
+    p.add_argument("--cell-reference-modulus-kpa", type=float, default=10.0)
+    p.add_argument("--cell-e50-kpa", type=float, default=15.0)
+    p.add_argument("--cell-hill-n", type=float, default=1.0)
 
     p.add_argument(
         "--apoptosis", dest="apoptosis", action="store_true", help="enable apoptosis"
@@ -975,16 +999,39 @@ def main() -> None:
             "and --gelma-exposure-time"
         )
     if all(value is not None for value in material_values):
+        selected_material_model = args.material_model or (
+            "dataset" if args.material_dataset is not None else "nichol2010"
+        )
+        if args.material_dataset is not None and selected_material_model != "dataset":
+            raise SystemExit("--material-dataset requires --material-model dataset")
+        if args.material_dataset is None and selected_material_model == "dataset":
+            raise SystemExit("--material-model dataset requires --material-dataset")
+        if selected_material_model in ("baseline", "nichol2010") and args.material_dataset is not None:
+            raise SystemExit("--material-dataset cannot be combined with this material model")
+        if args.allow_material_extrapolation and selected_material_model != "nichol2010":
+            raise SystemExit("--allow-material-extrapolation is only valid with --material-model nichol2010")
+        light_intensity = args.gelma_light_intensity
+        photoinitiator = args.gelma_photoinitiator
+        if selected_material_model == "nichol2010":
+            light_intensity = 6.9 if light_intensity is None else light_intensity
+            photoinitiator = 0.5 if photoinitiator is None else photoinitiator
+        else:
+            light_intensity = 5.0 if light_intensity is None else light_intensity
+            photoinitiator = 0.1 if photoinitiator is None else photoinitiator
         material_condition = GelMACondition(
             gelma_concentration_wv_percent=args.gelma_concentration,
             degree_of_methacrylation_percent=args.gelma_dom,
             exposure_time_seconds=args.gelma_exposure_time,
-            light_intensity_mw_per_cm2=args.gelma_light_intensity,
+            light_intensity_mw_per_cm2=light_intensity,
             wavelength_nm=args.gelma_wavelength,
-            photoinitiator_concentration_wv_percent=args.gelma_photoinitiator,
+            photoinitiator_concentration_wv_percent=photoinitiator,
         )
-        if args.material_dataset is None:
+        if selected_material_model == "baseline":
             material_model = GelMAPropertyModel()
+        elif selected_material_model == "nichol2010":
+            material_model = Nichol2010GelMAPropertyModel(
+                strict_domain=not args.allow_material_extrapolation
+            )
         else:
             material_model = DataBackedGelMAPropertyModel.fit_from_csv(
                 args.material_dataset,
@@ -992,7 +1039,21 @@ def main() -> None:
                 property_type=args.material_property_type,
                 measurement_state=args.material_measurement_state,
             )
-        cell_response_model = StiffnessCellResponseModel()
+        selected_cell_model = args.cell_response_model or "hill"
+        if selected_cell_model == "hill":
+            cell_response_model = HillStiffnessCellResponseModel(
+                reference_modulus_kpa=args.cell_reference_modulus_kpa,
+                half_max_modulus_kpa=args.cell_e50_kpa,
+                hill_coefficient=args.cell_hill_n,
+            )
+        else:
+            if (
+                args.cell_reference_modulus_kpa != 10.0
+                or args.cell_e50_kpa != 15.0
+                or args.cell_hill_n != 1.0
+            ):
+                raise SystemExit("--cell-* parameters are only valid with --cell-response-model hill")
+            cell_response_model = StiffnessCellResponseModel()
     if not (0.0 <= float(args.dex_conc) <= 100.0):
         raise SystemExit(
             f"Dex concentration {args.dex_conc:g} nM is outside the supported non-toxic range of 0 to 100 nM"
