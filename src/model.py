@@ -92,7 +92,7 @@ class OsteoModel:
                 abm_cfg,
                 commit_k_hourly=(
                     abm_cfg.commit_k_hourly
-                    * self.cell_response.commitment_hazard_multiplier
+                    * self.cell_response.commitment_rate_multiplier
                 ),
             )
         self.abm = ABMManager(
@@ -218,6 +218,13 @@ class OsteoModel:
         (self.outdir / "run.json").write_text(
             json.dumps(self._run_meta, indent=2), encoding="utf-8"
         )
+
+    def update_initial_cell_count(self) -> None:
+        """Update run metadata after initial cell seeding."""
+        self._run_meta["model_size"]["initial_cell_count"] = int(
+            len(self.abm.cells)
+        )
+        self._write_run_meta()
 
     def _performance_summary(self, elapsed_seconds: float) -> Dict[str, Any]:
         elapsed_seconds = max(float(elapsed_seconds), 1e-12)
