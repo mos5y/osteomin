@@ -11,8 +11,14 @@ from src.material import GelMACondition
 class FakeTrial:
     number = 3
 
+    def __init__(self):
+        self.user_attrs = {}
+
     def suggest_float(self, name, low, high):
         return (low + high) / 2.0
+
+    def set_user_attr(self, name, value):
+        self.user_attrs[name] = value
 
 
 class FakeModel:
@@ -52,9 +58,13 @@ class ExperimentEvaluatorTests(unittest.TestCase):
                 output_root=Path(directory),
                 model_factory=FakeModel,
             )
-            value = evaluator.objective(FakeTrial())
+            trial = FakeTrial()
+            value = evaluator.objective(trial)
 
         self.assertEqual(value, 4.5)
+        self.assertEqual(trial.user_attrs["objective_metric"], "ha_total")
+        self.assertEqual(trial.user_attrs["condition"]["gelma_concentration_wv_percent"], 10.0)
+        self.assertEqual(trial.user_attrs["seeds"], [12345, 12346, 12347, 12348, 12349])
 
     def test_evaluate_many_aggregates_metrics_and_writes_summary(self):
         with tempfile.TemporaryDirectory() as directory:

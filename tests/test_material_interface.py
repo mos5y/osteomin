@@ -85,6 +85,8 @@ class MaterialInterfaceTests(unittest.TestCase):
         self.assertIsNone(rows[3].property_value)
         self.assertEqual(fitted.training_rows, 4)
         self.assertEqual(fitted.source_ids, ("doi:example",))
+        self.assertEqual(fitted.name, "gelma-power-law-csv-v3")
+        self.assertNotEqual(fitted.concentration_exponent, 1.0)
         self.assertGreater(
             fitted.predict(GelMACondition(10, 50, 60)).effective_modulus_kpa,
             fitted.predict(GelMACondition(5, 50, 60)).effective_modulus_kpa,

@@ -51,7 +51,11 @@ python main.py \
 measurement state, regardless of measurement method or `property_type`.
 `youngs_modulus_kpa` is the manually prepared training target, while
 `property_value` is retained as source metadata. The fitted model stores the
-training-row count and source identifiers in its metadata.
+training-row count and source identifiers in its metadata. The data-backed
+model uses nonlinear power-law regression over normalized GelMA concentration
+and degree of methacrylation:
+
+`E[kPa] = a * (concentration / 10)^p * (DoM / 50)^q`
 
 ## ExperimentEvaluator
 
@@ -82,6 +86,41 @@ best_condition = evaluator.condition_from_trial(study.best_trial)
 validation = evaluator.validate(best_condition)
 print(validation.mean_metrics, validation.std_metrics)
 ```
+
+For a persistent, production-style study, use `optuna_optimize.py`. It stores
+the study in SQLite when `--storage` is supplied, evaluates each trial across
+independent seeds, records trial metadata, and validates the best condition
+with held-out seeds:
+
+```bash
+python optuna_optimize.py \
+  --storage sqlite:///osteomin_optuna.db \
+  --study-name gelma-search \
+  --n-trials 50 \
+  --evaluation-runs 5 \
+  --validation-runs 5 \
+  --output-root optimizer_runs/gelma-search
+```
+
+The best parameters and held-out validation metrics are written to
+`optimizer_runs/gelma-search/optuna_summary.json`. Re-run an interrupted study
+with the same `--storage` and `--study-name`, adding `--load-if-exists`.
+
+Analyze a completed study with the same search bounds used during optimization:
+
+```bash
+python optuna_analyze.py \
+  --storage sqlite:///osteomin_optuna.db \
+  --study-name gelma-search \
+  --output-root optimizer_analysis/gelma-search
+```
+
+The analysis report contains `trials.csv`, trial-history and parameter-trend
+plots, a GelMA condition landscape, Optuna parameter importance, and local
+sensitivity around the best condition. Local sensitivity reruns each active
+parameter at -10%, baseline, and +10% using held-out seeds. To analyze UV
+sensitivity, use non-identical UV bounds in both the optimization and analysis
+commands, for example `--exposure-low 30 --exposure-high 120`.
 
 The Nichol2010 model is calibrated for 5--15% GelMA and 53.8--81.4% DoM. It
 uses the Nichol reference exposure conditions (60 s, 6.9 mW/cm2, 0.5% w/v)

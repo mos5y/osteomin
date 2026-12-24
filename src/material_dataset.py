@@ -273,13 +273,14 @@ def _features(
 
 @dataclass(frozen=True, slots=True)
 class DataBackedGelMAPropertyModel(MaterialPropertyModel):
-    """Replaceable linear GelMA property model fitted from CSV data."""
+    """Replaceable nonlinear GelMA property model fitted from CSV data."""
 
-    intercept: float
-    coefficients: tuple[float, ...]
+    coefficient_kpa: float
+    concentration_exponent: float
+    degree_exponent: float
     training_rows: int
     source_ids: tuple[str, ...]
-    name: str = "gelma-linear-csv-v2"
+    name: str = "gelma-power-law-csv-v3"
 
     @classmethod
     def fit(
@@ -292,25 +293,31 @@ class DataBackedGelMAPropertyModel(MaterialPropertyModel):
                 "at least two compatible rows are required for fitting"
             )
 
-        design = np.column_stack(
-            (
-                np.ones(len(rows)),
-                _features(row.condition for row in rows),
-            )
-        )
-
         # Always train against manually supplied Young's modulus in kPa.
         target = np.asarray(
             [row.youngs_modulus_kpa for row in rows],
             dtype=float,
         )
 
-        parameters, _, rank, singular_values = np.linalg.lstsq(
+        features = _features(row.condition for row in rows)
+        if np.any(features <= 0.0) or np.any(target <= 0.0):
+            raise ValueError(
+                "nonlinear power-law fitting requires positive concentration, "
+                "degree of methacrylation, and Young's modulus values"
+            )
+
+        # Fit the nonlinear power law in log space. This is equivalent to
+        # fitting E = a * concentration^p * DoM^q without adding a SciPy
+        # runtime dependency, while keeping all predictions in physical units.
+        design = np.column_stack((
+            np.ones(len(rows)),
+            np.log(features),
+        ))
+        parameters, _, rank, _ = np.linalg.lstsq(
             design,
-            target,
+            np.log(target),
             rcond=None,
         )
-
         if rank < design.shape[1]:
             raise ValueError(
                 "Rank-deficient material dataset: "
@@ -318,17 +325,16 @@ class DataBackedGelMAPropertyModel(MaterialPropertyModel):
             )
 
         model = cls(
-            intercept=float(parameters[0]),
-            coefficients=tuple(
-                float(value) for value in parameters[1:]
-            ),
+            coefficient_kpa=float(np.exp(parameters[0])),
+            concentration_exponent=float(parameters[1]),
+            degree_exponent=float(parameters[2]),
             training_rows=len(rows),
             source_ids=tuple(
                 sorted({row.source_id for row in rows})
             ),
         )
 
-        model._log_equation(rank, singular_values)
+        model._log_equation()
 
         return model
 
@@ -340,65 +346,22 @@ class DataBackedGelMAPropertyModel(MaterialPropertyModel):
     ) -> DataBackedGelMAPropertyModel:
         return cls.fit(load_material_rows(path, **filters))
 
-    def _log_equation(
-        self,
-        rank: int,
-        singular_values: np.ndarray,
-    ) -> None:
-        """Log the fitted equation in normalized and original units."""
-
-        normalized_terms = [
-            f"({coef:+.8g}) * ({name} / {scale:g})"
-            for coef, name, scale in zip(
-                self.coefficients,
-                FEATURE_NAMES,
-                FEATURE_SCALES,
-            )
-        ]
-
-        normalized_equation = (
-            f"E[kPa] = {self.intercept:+.8g} "
-            + " ".join(normalized_terms)
-        )
-
-        # Convert normalized coefficients into coefficients
-        # expressed in the original input units.
-        physical_coefficients = (
-            np.asarray(self.coefficients, dtype=float)
-            / FEATURE_SCALES
-        )
-
-        physical_terms = [
-            f"({coef:+.8g}) * {name}"
-            for coef, name in zip(
-                physical_coefficients,
-                FEATURE_NAMES,
-            )
-        ]
-
-        physical_equation = (
-            f"E[kPa] = {self.intercept:+.8g} "
-            + " ".join(physical_terms)
-        )
-
+    def _log_equation(self) -> None:
+        """Log the fitted nonlinear equation."""
         logger.info(
             "Fitted GelMA material-property model:\n"
             "  model_name: %s\n"
             "  training_rows: %d\n"
             "  source_ids: %s\n"
             "  target: youngs_modulus_kpa\n"
-            "  rank: %d / %d\n"
-            "  singular_values: %s\n"
-            "  normalized_equation:\n    %s\n"
-            "  physical_unit_equation:\n    %s",
+            "  normalized_equation: E[kPa] = %.8g * "
+            "(concentration / 10)^%.8g * (DoM / 50)^%.8g",
             self.name,
             self.training_rows,
             self.source_ids,
-            rank,
-            len(self.coefficients) + 1,
-            singular_values.tolist(),
-            normalized_equation,
-            physical_equation,
+            self.coefficient_kpa,
+            self.concentration_exponent,
+            self.degree_exponent,
         )
 
     def predict(
@@ -407,11 +370,10 @@ class DataBackedGelMAPropertyModel(MaterialPropertyModel):
     ) -> MaterialProperties:
         """Predict effective Young's modulus in kPa."""
 
-        value = self.intercept + float(
-            np.dot(
-                _features([condition])[0],
-                np.asarray(self.coefficients),
-            )
+        concentration, degree = _features([condition])[0]
+        value = self.coefficient_kpa * float(
+            concentration**self.concentration_exponent
+            * degree**self.degree_exponent
         )
 
         return MaterialProperties(

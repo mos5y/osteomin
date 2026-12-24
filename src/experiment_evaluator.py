@@ -260,9 +260,17 @@ class ExperimentEvaluator:
     def objective(self, trial: TrialLike) -> float:
         """Optuna-compatible maximization objective."""
         condition = self.condition_from_trial(trial)
-        return self.evaluate_many(
+        result = self.evaluate_many(
             condition, trial_number=int(trial.number)
-        ).objective_value
+        )
+        set_user_attr = getattr(trial, "set_user_attr", None)
+        if set_user_attr is not None:
+            set_user_attr("condition", asdict(condition))
+            set_user_attr("objective_metric", result.objective_metric)
+            set_user_attr("mean_metrics", result.mean_metrics)
+            set_user_attr("std_metrics", result.std_metrics)
+            set_user_attr("seeds", list(result.seeds))
+        return result.objective_value
 
     def condition_from_trial(self, trial: TrialLike) -> GelMACondition:
         """Convert an Optuna-like trial into a material condition."""
