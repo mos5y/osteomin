@@ -136,6 +136,46 @@ per-seed metrics. The selected condition should be passed to `validate` with
 held-out seeds before reporting final results. Material and cell-response model
 metadata remain in each generated `run.json`.
 
+## Parameter sensitivity analysis
+
+`sensitivity_analysis.py` reuses `ExperimentEvaluator` and the fitted
+data-backed material model. It does not introduce a separate simulator. The
+condition set is the top ten trials (by mean `ha_total`) from `--source-runs`,
+plus the 3 x 3 grid of concentrations 5/10/15% and DoM 53.8/67.6/81.4%.
+The fixed protocol is 60 s, 6.9 mW/cm2, 365 nm, and 0.5% w/v photoinitiator;
+the evaluation seeds are 12345--12349 and validation seeds are 13345--13349.
+
+Cell-response sensitivity (five Hill cases):
+
+```powershell
+python sensitivity_analysis.py --mode cell-response `
+  --source-runs optimizer_runs/gelma-search-all-20261231 `
+  --material-dataset data/processed/gelma_properties.csv `
+  --dataset-mode all `
+  --output-root sensitivity_runs/cell-response-20261231
+```
+
+Material row-selection sensitivity can be generated without rerunning the ABM:
+
+```powershell
+python sensitivity_analysis.py --mode material-mode `
+  --source-runs optimizer_runs/gelma-search-all-20261231 `
+  --material-dataset data/processed/gelma_properties.csv `
+  --output-root sensitivity_runs/material-mode-20261231
+```
+
+Both modes write `sensitivity_summary.json` and `sensitivity_table.csv`.
+The JSON records the source folder, dataset mode, seeds, fixed FieldConfig
+values (including AA defaults), model parameters, and generated 50-trial
+optimizer commands for `all` and `filtered` material modes. The CSV ranks
+conditions within each case. Material-mode simulation-only columns are blank
+because that mode compares fitted material rows; run the recorded commands
+with `optuna_optimize.py` for the corresponding optimizer summaries. Existing
+optimizer summaries can then be included in the JSON with
+`--optimizer-all-root <folder> --optimizer-filtered-root <folder>`. The Hill
+normalization is explicitly recorded as `normalization_preserved` and
+`normalization_check_phi_at_10_kpa` in cell-response output.
+
 The CLI enables this coupling when all three material inputs are supplied:
 
 ```bash
