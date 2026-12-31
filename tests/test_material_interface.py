@@ -11,7 +11,11 @@ from src.material import (
     MaterialProperties,
     Nichol2010GelMAPropertyModel,
 )
-from src.material_dataset import DataBackedGelMAPropertyModel, load_material_rows
+from src.material_dataset import (
+    DataBackedGelMAPropertyModel,
+    MaterialDatasetLoadReport,
+    load_material_rows,
+)
 
 
 class MaterialInterfaceTests(unittest.TestCase):
@@ -116,6 +120,71 @@ class MaterialInterfaceTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].measurement_method, "compression")
         self.assertEqual(rows[0].property_type, "compressive_modulus")
+
+    def test_all_mode_uses_valid_rows_across_sources_and_records_exclusions(self):
+        header = (
+            "dataset_id,source_id,gelatin_source,gelatin_type,bloom,"
+            "concentration_wv,dom_percent,uv_time_s,uv_wavelength_nm,"
+            "uv_intensity_mw_cm2,photoinitiator,photoinitiator_concentration,"
+            "measurement_method,measurement_state,property_type,property_value,"
+            "youngs_modulus_kpa,property_sd_kpa,n,temperature_c,notes\n"
+        )
+        row = (
+            "{dataset},{source},fish,TypeA,300,{concentration},{dom},60,365,5,"
+            "LAP,0.1,{method},{state},compressive_modulus,10,{youngs},1,3,37,\n"
+        )
+        content = header + "".join([
+            row.format(dataset="A", source="doi:a", concentration=5, dom=50, method="compression", state="hydrated", youngs=10),
+            row.format(dataset="B", source="doi:b", concentration=10, dom=60, method="rheology", state="dry", youngs=20),
+            row.format(dataset="missing", source="doi:c", concentration=10, dom="", method="other", state="hydrated", youngs=20),
+            row.format(dataset="text", source="doi:d", concentration="not-number", dom=60, method="other", state="hydrated", youngs=20),
+            row.format(dataset="domain", source="doi:e", concentration=10, dom=60, method="other", state="hydrated", youngs=0),
+            row.format(dataset="new", source="doi:new", concentration=15, dom=70, method="new-method", state="unknown", youngs=30),
+        ])
+        report = MaterialDatasetLoadReport()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "properties.csv"
+            path.write_text(content, encoding="utf-8")
+            with self.assertLogs("src.material_dataset", level="WARNING") as logs:
+                rows = load_material_rows(path, report=report)
+
+        self.assertEqual(len(rows), 3)
+        self.assertEqual({row.source_id for row in rows}, {"doi:a", "doi:b", "doi:new"})
+        self.assertEqual(report.total_rows, 6)
+        self.assertEqual(report.read_successful_rows, 6)
+        self.assertEqual(report.used_rows, 3)
+        self.assertEqual(report.missing_value_exclusions, 1)
+        self.assertEqual(report.numeric_conversion_failures, 1)
+        self.assertEqual(report.domain_exclusions, 1)
+        self.assertTrue(any("numeric_conversion" in message for message in logs.output))
+        self.assertTrue(any("domain" in message for message in logs.output))
+
+    def test_filtered_mode_preserves_method_property_and_state_filters(self):
+        header = (
+            "dataset_id,source_id,gelatin_source,gelatin_type,bloom,"
+            "concentration_wv,dom_percent,uv_time_s,uv_wavelength_nm,"
+            "uv_intensity_mw_cm2,photoinitiator,photoinitiator_concentration,"
+            "measurement_method,measurement_state,property_type,property_value,"
+            "youngs_modulus_kpa,property_sd_kpa,n,temperature_c,notes\n"
+        )
+        rows_text = (
+            "A,doi:a,fish,A,300,5,50,60,365,5,LAP,0.1,compression,hydrated,Youngs_modulus,10,10,1,3,37,\n"
+            "B,doi:b,fish,A,300,10,60,60,365,5,LAP,0.1,rheology,hydrated,Youngs_modulus,20,20,1,3,37,\n"
+            "C,doi:c,fish,A,300,15,70,60,365,5,LAP,0.1,compression,dry,Youngs_modulus,30,30,1,3,37,\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "properties.csv"
+            path.write_text(header + rows_text, encoding="utf-8")
+            rows = load_material_rows(
+                path,
+                dataset_mode="filtered",
+                measurement_method="compression",
+                property_type="Youngs_modulus",
+                measurement_state="hydrated",
+            )
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].dataset_id, "A")
 
     def test_nichol_model_matches_reference_surface_and_domain(self):
         model = Nichol2010GelMAPropertyModel()

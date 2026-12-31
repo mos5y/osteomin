@@ -47,8 +47,10 @@ python main.py \
   --gelma-exposure-time 60
 ```
 
-`DataBackedGelMAPropertyModel` uses every compatible row in the selected
-measurement state, regardless of measurement method or `property_type`.
+`DataBackedGelMAPropertyModel` defaults to `dataset_mode="all"`, which uses
+every row with valid regression inputs regardless of source, measurement
+method, measurement state, or `property_type`. Use `--dataset-mode filtered`
+to apply the selected measurement method, property type, and state.
 `youngs_modulus_kpa` is the manually prepared training target, while
 `property_value` is retained as source metadata. The fitted model stores the
 training-row count and source identifiers in its metadata. The data-backed

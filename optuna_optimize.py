@@ -33,6 +33,12 @@ def parse_args() -> argparse.Namespace:
         default="nichol2010",
     )
     parser.add_argument("--material-dataset", type=Path)
+    parser.add_argument(
+        "--dataset-mode",
+        choices=("all", "filtered"),
+        default="all",
+        help="dataset row selection mode (default: all)",
+    )
     parser.add_argument("--material-measurement-state", default="hydrated")
     parser.add_argument("--concentration-low", type=float, default=5.0)
     parser.add_argument("--concentration-high", type=float, default=15.0)
@@ -58,6 +64,7 @@ def build_evaluator(args: argparse.Namespace) -> ExperimentEvaluator:
         material_model = DataBackedGelMAPropertyModel.fit_from_csv(
             args.material_dataset,
             measurement_state=args.material_measurement_state,
+            dataset_mode=args.dataset_mode,
         )
     elif args.material_model == "baseline":
         material_model = GelMAPropertyModel()

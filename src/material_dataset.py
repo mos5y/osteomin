@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import csv
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "MATERIAL_DATASET_COLUMNS",
     "MaterialTrainingRow",
+    "MaterialDatasetLoadReport",
     "load_material_rows",
     "DataBackedGelMAPropertyModel",
 ]
@@ -99,6 +100,36 @@ class MaterialTrainingRow:
     property_type: str
 
 
+@dataclass
+class MaterialDatasetLoadReport:
+    """Auditable counters and row-level reasons from a CSV load."""
+
+    total_rows: int = 0
+    read_successful_rows: int = 0
+    used_rows: int = 0
+    missing_value_exclusions: int = 0
+    numeric_conversion_failures: int = 0
+    domain_exclusions: int = 0
+    other_exclusions: int = 0
+    excluded_rows: list[dict[str, object]] = field(default_factory=list)
+
+    def exclude(self, line_number: int, raw: dict[str, str], reason: str) -> None:
+        if reason == "missing_value":
+            self.missing_value_exclusions += 1
+        elif reason == "numeric_conversion":
+            self.numeric_conversion_failures += 1
+        elif reason == "domain":
+            self.domain_exclusions += 1
+        else:
+            self.other_exclusions += 1
+        self.excluded_rows.append({
+            "line_number": line_number,
+            "dataset_id": raw.get("dataset_id", "").strip(),
+            "source_id": raw.get("source_id", "").strip(),
+            "reason": reason,
+        })
+
+
 def _float(
     row: dict[str, str],
     column: str,
@@ -135,17 +166,15 @@ def load_material_rows(
     measurement_method: str | None = None,
     property_type: str | None = None,
     measurement_state: str = "hydrated",
+    dataset_mode: str = "all",
+    report: MaterialDatasetLoadReport | None = None,
 ) -> list[MaterialTrainingRow]:
-    """Load compatible GelMA rows using manually supplied Young's modulus.
+    """Load training rows from a CSV with explicit selection semantics."""
 
-    Measurement method and original property type do not determine
-    compatibility. The optional method and property arguments are retained
-    for CLI/API compatibility and intentionally ignored as filters. A row is
-    accepted when it has a valid Young's modulus in kPa and valid required
-    experimental conditions.
-    """
+    if dataset_mode not in {"all", "filtered"}:
+        raise ValueError("dataset_mode must be 'all' or 'filtered'")
 
-    del measurement_method, property_type
+    load_report = report or MaterialDatasetLoadReport()
 
     rows: list[MaterialTrainingRow] = []
 
@@ -167,48 +196,89 @@ def load_material_rows(
             )
 
         for line_number, raw in enumerate(reader, start=2):
+            load_report.total_rows += 1
+            load_report.read_successful_rows += 1
             state = raw["measurement_state"].strip()
 
-            # Retain the existing measurement-state filter.
-            if state != measurement_state:
+            if dataset_mode == "filtered" and (
+                state != measurement_state
+                or (
+                    measurement_method is not None
+                    and raw["measurement_method"].strip() != measurement_method
+                )
+                or (
+                    property_type is not None
+                    and raw["property_type"].strip() != property_type
+                )
+            ):
+                load_report.exclude(line_number, raw, "filtered_out")
+                logger.info(
+                    "line %s: excluded (filtered_out; dataset_id=%s, source_id=%s)",
+                    line_number, raw["dataset_id"].strip(), raw["source_id"].strip(),
+                )
                 continue
 
             try:
-                condition = GelMACondition(
-                    gelma_concentration_wv_percent=_float(
-                        raw, "concentration_wv"
-                    ),
-                    degree_of_methacrylation_percent=_float(
-                        raw, "dom_percent"
-                    ),
-                    exposure_time_seconds=_float(
-                        raw, "uv_time_s"
-                    ),
-                    light_intensity_mw_per_cm2=_float(
-                        raw, "uv_intensity_mw_cm2"
-                    ),
-                    wavelength_nm=_float(
-                        raw, "uv_wavelength_nm"
-                    ),
-                    photoinitiator_concentration_wv_percent=_float(
-                        raw, "photoinitiator_concentration"
-                    ),
-                )
-
-                original_value = _float(
-                    raw, "property_value", required=False
-                )
-
-                youngs_modulus = _float(
-                    raw, "youngs_modulus_kpa"
-                )
-
+                concentration = _float(raw, "concentration_wv")
+                degree = _float(raw, "dom_percent")
+                exposure = _float(raw, "uv_time_s")
+                intensity = _float(raw, "uv_intensity_mw_cm2")
+                wavelength = _float(raw, "uv_wavelength_nm")
+                initiator = _float(raw, "photoinitiator_concentration")
             except ValueError as exc:
+                reason = "missing_value" if any(
+                    marker in str(exc)
+                    for marker in ("missing required value", "non-finite numeric value")
+                ) else "numeric_conversion"
+                load_report.exclude(line_number, raw, reason)
                 logger.warning(
-                    "line %s: skipping incompatible row: %s",
-                    line_number,
-                    exc,
+                    "line %s: excluded (%s; dataset_id=%s, source_id=%s): %s",
+                    line_number, reason, raw["dataset_id"].strip(), raw["source_id"].strip(), exc,
                 )
+                continue
+
+            target_text = raw["youngs_modulus_kpa"].strip()
+            property_text = raw["property_value"].strip()
+            property_type_value = raw["property_type"].strip().lower()
+            if target_text:
+                try:
+                    youngs_modulus = _float(raw, "youngs_modulus_kpa")
+                except ValueError as exc:
+                    reason = "missing_value" if "non-finite numeric value" in str(exc) else "numeric_conversion"
+                    load_report.exclude(line_number, raw, reason)
+                    logger.warning("line %s: excluded (%s; dataset_id=%s, source_id=%s): %s", line_number, reason, raw["dataset_id"].strip(), raw["source_id"].strip(), exc)
+                    continue
+            elif property_text and "young" in property_type_value:
+                try:
+                    youngs_modulus = _float(raw, "property_value")
+                except ValueError as exc:
+                    reason = "missing_value" if "non-finite numeric value" in str(exc) else "numeric_conversion"
+                    load_report.exclude(line_number, raw, reason)
+                    logger.warning("line %s: excluded (%s; dataset_id=%s, source_id=%s): %s", line_number, reason, raw["dataset_id"].strip(), raw["source_id"].strip(), exc)
+                    continue
+            else:
+                load_report.exclude(line_number, raw, "missing_value")
+                logger.warning("line %s: excluded (missing_value; missing Young's modulus; dataset_id=%s, source_id=%s)", line_number, raw["dataset_id"].strip(), raw["source_id"].strip())
+                continue
+
+            original_value = None
+            if property_text:
+                try:
+                    original_value = _float(raw, "property_value", required=False)
+                except ValueError:
+                    logger.info("line %s: property_value is not numeric; retaining Young's target", line_number)
+
+            condition = GelMACondition(
+                gelma_concentration_wv_percent=concentration,
+                degree_of_methacrylation_percent=degree,
+                exposure_time_seconds=exposure,
+                light_intensity_mw_per_cm2=intensity,
+                wavelength_nm=wavelength,
+                photoinitiator_concentration_wv_percent=initiator,
+            )
+            if concentration <= 0 or degree <= 0 or youngs_modulus <= 0:
+                load_report.exclude(line_number, raw, "domain")
+                logger.warning("line %s: excluded (domain; power-law fit requires positive concentration, DoM, and Young's modulus; dataset_id=%s, source_id=%s)", line_number, raw["dataset_id"].strip(), raw["source_id"].strip())
                 continue
 
             if original_value is not None and original_value != youngs_modulus:
@@ -236,6 +306,7 @@ def load_material_rows(
                     property_type=raw["property_type"].strip(),
                 )
             )
+            load_report.used_rows += 1
 
     if not rows:
         raise ValueError(
@@ -244,11 +315,17 @@ def load_material_rows(
         )
 
     logger.info(
-        "Loaded %d compatible GelMA material rows "
-        "(measurement_state=%s, methods=%s)",
+        "Material CSV load summary: total_rows=%d, read_successful_rows=%d, used_rows=%d, "
+        "missing_value_exclusions=%d, numeric_conversion_failures=%d, "
+        "domain_exclusions=%d, other_exclusions=%d, dataset_mode=%s",
+        load_report.total_rows,
+        load_report.read_successful_rows,
         len(rows),
-        measurement_state,
-        sorted({row.measurement_method for row in rows}),
+        load_report.missing_value_exclusions,
+        load_report.numeric_conversion_failures,
+        load_report.domain_exclusions,
+        load_report.other_exclusions,
+        dataset_mode,
     )
 
     return rows

@@ -693,14 +693,20 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--material-measurement-method",
         default="indentation",
-        help="retained for compatibility; does not filter dataset rows",
+        help="measurement method used by filtered dataset mode",
     )
     p.add_argument(
         "--material-property-type",
         default="Youngs_modulus",
-        help="retained for compatibility; does not filter dataset rows",
+        help="property type used by filtered dataset mode",
     )
     p.add_argument("--material-measurement-state", default="hydrated")
+    p.add_argument(
+        "--dataset-mode",
+        choices=("all", "filtered"),
+        default="all",
+        help="dataset row selection mode (default: all)",
+    )
     p.add_argument(
         "--cell-response-model",
         choices=("baseline", "hill"),
@@ -1044,6 +1050,9 @@ def main() -> None:
             material_model = DataBackedGelMAPropertyModel.fit_from_csv(
                 args.material_dataset,
                 measurement_state=args.material_measurement_state,
+                measurement_method=args.material_measurement_method,
+                property_type=args.material_property_type,
+                dataset_mode=args.dataset_mode,
             )
         selected_cell_model = args.cell_response_model or "hill"
         if selected_cell_model == "hill":

@@ -23,4 +23,6 @@ Nichol2010 compression rows intentionally leave `youngs_modulus_kpa` blank
 until a documented compression-to-Young's conversion is supplied; they are
 therefore retained as source records but are not training rows. The source
 `property_type` and `measurement_method` are retained as metadata and do not
-control extraction. `measurement_state` remains the only dataset filter.
+control extraction. The loader defaults to `dataset_mode=all`, which does not
+filter on any of them; `dataset_mode=filtered` applies the requested method,
+property type, and state filters.
